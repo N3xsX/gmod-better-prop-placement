@@ -109,10 +109,13 @@ local function GetSizeHandler(ent)
 end
 
 local function ResizeObject(ent, scale)
+    local oldPhys = ent:GetPhysicsObject()
+    local wasFrozen = IsValidPhysicsObject(oldPhys) and not oldPhys:IsMotionEnabled()
+
     ent:PhysicsInit(SOLID_VPHYSICS)
     local physobj = ent:GetPhysicsObject()
-    local mass = physobj:GetMass()
     if not IsValidPhysicsObject(physobj) then return false end
+    local mass = physobj:GetMass()
     local physmesh = physobj:GetMeshConvexes()
     if not istable(physmesh) or #physmesh < 1 then return false end
     for _, convex in pairs(physmesh) do
@@ -127,7 +130,11 @@ local function ResizeObject(ent, scale)
         mass = mass * scale.x * scale.y * scale.z
         physobj_new:SetMass(math.Clamp(mass, 0.1, 50000))
         physobj_new:SetDamping(0, 0)
-        physobj_new:Wake()
+        if wasFrozen then
+            physobj_new:EnableMotion(false)
+        else
+            physobj_new:Wake()
+        end
     end
     return true
 end
@@ -158,7 +165,7 @@ duplicator.RegisterEntityModifier("bpp_scale", function(ply, ent, data)
             if data.damping then
                 phys:SetDamping(unpack(data.damping))
             end
-            phys:Wake()
+            if phys:IsMotionEnabled() then phys:Wake() end
         end
     end
 end)

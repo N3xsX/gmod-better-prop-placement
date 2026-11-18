@@ -3,7 +3,6 @@
 bppQuaternion = bppQuaternion or {}
 bppQuaternion.__index = bppQuaternion
 
--- Create a new quaternion. Defaults to identity (no rotation) if no parameters are provided
 function bppQuaternion.new(w, x, y, z)
     local self = setmetatable({}, bppQuaternion)
     self.w = w or 1
@@ -13,12 +12,10 @@ function bppQuaternion.new(w, x, y, z)
     return self
 end
 
--- Return the conjugate of the quaternion (inverse rotation for unit quaternions)
 function bppQuaternion:Conjugate()
     return bppQuaternion.new(self.w, -self.x, -self.y, -self.z)
 end
 
--- Normalize the quaternion to unit length
 function bppQuaternion:Normalize()
     local len = math.sqrt(self.w ^ 2 + self.x ^ 2 + self.y ^ 2 + self.z ^ 2)
     if len > 0 then
@@ -30,14 +27,12 @@ function bppQuaternion:Normalize()
     return self
 end
 
--- Rotate a vector by this quaternion
 function bppQuaternion:RotateVector(vec)
     local qvec = bppQuaternion.new(0, vec.x, vec.y, vec.z)
-    local res = self * qvec * self:Conjugate() -- Rotate: q * v * q^-1
+    local res = self * qvec * self:Conjugate()
     return Vector(res.x, res.y, res.z)
 end
 
--- Quaternion multiplication (combines rotations)
 function bppQuaternion:__mul(other)
     return bppQuaternion.new(
         self.w * other.w - self.x * other.x - self.y * other.y - self.z * other.z,
@@ -47,7 +42,6 @@ function bppQuaternion:__mul(other)
     )
 end
 
--- Create a quaternion from an axis and an angle in degrees
 function bppQuaternion.FromAxisAngle(axis, angle)
     angle = math.rad(angle) / 2
     local sin = math.sin(angle)
@@ -56,36 +50,62 @@ function bppQuaternion.FromAxisAngle(axis, angle)
     return bppQuaternion.new(cos, axis.x * sin, axis.y * sin, axis.z * sin):Normalize()
 end
 
-local function copysign(x, y)
-    if y >= 0 then
-        return math.abs(x)
-    else
-        return -math.abs(x)
-    end
-end
-
--- Convert quaternion to Euler angles (pitch, yaw, roll) in degrees
 function bppQuaternion:ToAngle()
-    local sinr_cosp = 2 * (self.w * self.x + self.y * self.z)
-    local cosr_cosp = 1 - 2 * (self.x ^ 2 + self.y ^ 2)
-    local roll = math.deg(math.atan2(sinr_cosp, cosr_cosp))
+    local f = self:RotateVector(Vector(1, 0, 0))
+    local l = self:RotateVector(Vector(0, 1, 0))
+    local u = self:RotateVector(Vector(0, 0, 1))
 
-    local sinp = 2 * (self.w * self.y - self.z * self.x)
-    local pitch
-    if math.abs(sinp) >= 1 then
-        pitch = math.deg(copysign(math.pi / 2, sinp))
+    local xy = math.sqrt(f.x * f.x + f.y * f.y)
+    local pitch, yaw, roll
+    if xy > 0.001 then
+        yaw = math.deg(math.atan2(f.y, f.x))
+        pitch = math.deg(math.atan2(-f.z, xy))
+        roll = math.deg(math.atan2(l.z, u.z))
     else
-        pitch = math.deg(math.asin(sinp))
+        yaw = math.deg(math.atan2(-l.x, l.y))
+        pitch = math.deg(math.atan2(-f.z, xy))
+        roll = 0
     end
-
-    local siny_cosp = 2 * (self.w * self.z + self.x * self.y)
-    local cosy_cosp = 1 - 2 * (self.y ^ 2 + self.z ^ 2)
-    local yaw = math.deg(math.atan2(siny_cosp, cosy_cosp))
 
     return Angle(pitch, yaw, roll)
 end
 
--- Create a quaternion from Euler angles (Angle object)
+function bppQuaternion.FromBasis(bx, by, bz)
+    local m00, m10, m20 = bx.x, bx.y, bx.z
+    local m01, m11, m21 = by.x, by.y, by.z
+    local m02, m12, m22 = bz.x, bz.y, bz.z
+    local trace = m00 + m11 + m22
+    local w, x, y, z
+
+    if trace > 0 then
+        local s = math.sqrt(trace + 1) * 2
+        w = 0.25 * s
+        x = (m21 - m12) / s
+        y = (m02 - m20) / s
+        z = (m10 - m01) / s
+    elseif m00 > m11 and m00 > m22 then
+        local s = math.sqrt(1 + m00 - m11 - m22) * 2
+        w = (m21 - m12) / s
+        x = 0.25 * s
+        y = (m01 + m10) / s
+        z = (m02 + m20) / s
+    elseif m11 > m22 then
+        local s = math.sqrt(1 + m11 - m00 - m22) * 2
+        w = (m02 - m20) / s
+        x = (m01 + m10) / s
+        y = 0.25 * s
+        z = (m12 + m21) / s
+    else
+        local s = math.sqrt(1 + m22 - m00 - m11) * 2
+        w = (m10 - m01) / s
+        x = (m02 + m20) / s
+        y = (m12 + m21) / s
+        z = 0.25 * s
+    end
+
+    return bppQuaternion.new(w, x, y, z):Normalize()
+end
+
 function bppQuaternion.FromAngle(ang)
     local cy = math.cos(math.rad(ang.y) * 0.5)
     local sy = math.sin(math.rad(ang.y) * 0.5)
@@ -102,7 +122,6 @@ function bppQuaternion.FromAngle(ang)
     ):Normalize()
 end
 
--- Create a quaternion that rotates from one vector to another
 function bppQuaternion.FromVectors(fromVec, toVec)
     fromVec:Normalize()
     toVec:Normalize()
